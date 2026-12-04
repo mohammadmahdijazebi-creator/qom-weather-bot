@@ -112,7 +112,7 @@ def wind(vector):
 def summarize(rows,run,source):
     start,end=[r['valid'].astimezone(LOCAL) for r in (rows[0],rows[-1])]
     lines=['🌐 تحلیل سینوپتیکی و دینامیکی استان قم | سه روز آینده',
-           f'GFS شبکه‌ای NOAA، اجرای {run:%Y-%m-%d %HZ}؛ {source}. نمونه‌های معتبر: {start:%m/%d %H:%M} تا {end:%m/%d %H:%M} تهران.']
+           f'منبع: دادهٔ شبکه‌ای مدل GFS از مرکز NOAA، اجرای {run:%Y-%m-%d %HZ}؛ {source}. نمونه‌های معتبر: {start:%m/%d %H:%M} تا {end:%m/%d %H:%M} تهران.']
     for j in range(0,12,4):
         day=rows[j:j+4]; mean=lambda k: np.mean([r[k] for r in day],axis=0)
         p=mean('pa'); low=min(day,key=lambda r:r['pa']); sig=[r for r in day if r['pa']<=-1.5];

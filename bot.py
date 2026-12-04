@@ -1244,6 +1244,9 @@ def send_long_text(text, limit=3500):
         return
     chunk = ""
     for line in text.split("\n"):
+        # Establish RTL before emoji, dates, or Latin model names in either client.
+        if line.strip():
+            line = '\u200f' + line.lstrip('\u200f')
         if len(chunk) + len(line) + 1 > limit:
             send_text(chunk)
             time.sleep(1.0)
@@ -1619,30 +1622,16 @@ def live_dynamic_forecast(frames):
     Path('synoptic_dynamic.txt').write_text(provincial, encoding='utf-8')
     send_long_text(provincial)
     now = datetime.now(TEHRAN_TZ)
-    all_rows, warnings = {}, []
+    all_rows = {}
     for city in CITIES:
         try:
             data = live_fetch(city, now)
-            rows, has_metpy = live_rows(data)
+            rows, _ = live_rows(data)
             all_rows[city['name']] = rows
-            warnings.extend(city['name'] + ': ' + w for w in data['_warnings'])
-            if not has_metpy and 'MetPy نصب نیست؛ LI و Showalter ناموجودند.' not in warnings:
-                warnings.append('MetPy نصب نیست؛ LI و Showalter ناموجودند.')
         except Exception as exc:
             print(f"[Live forecast] {city['name']}: {type(exc).__name__}")
-            warnings.append(city['name'] + ': دریافت داده معتبر ناموفق بود')
-    reports = live_reports(all_rows, now, warnings)
-    for filename, text in zip(('forecast_3day.txt', 'stability_3day.txt'), reports):
-        Path(filename).write_text(text, encoding='utf-8')
-        send_long_text(text)
     if not all_rows:
         return
-    # Preserve the existing seven-day products as well as the stability image.
-    try:
-        poster = live_stability_poster(all_rows)
-        send_media('sendPhoto', 'photo', poster, 'شاخص‌های سه‌روزه منطقه قم؛ فاصله در نمودار = داده ناموجود.\n' + now.strftime('%Y-%m-%d %H:%M تهران'))
-    except Exception as exc:
-        print(f'[Live stability poster] {type(exc).__name__}')
     for name, rows in all_rows.items():
         try:
             text = region_seven_day_text(rows).replace('nan', 'ناموجود')
