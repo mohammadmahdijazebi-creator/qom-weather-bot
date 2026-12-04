@@ -10,6 +10,7 @@ from zoneinfo import ZoneInfo
 import requests
 from bs4 import BeautifulSoup
 from playwright.sync_api import sync_playwright
+from city_poster import capture_panel, make_poster
 
 
 # -------------------------------------------------------------
@@ -164,22 +165,10 @@ FORECA_TARGETS = [
         "file": "foreca_1_qom_10d.png",
     },
     {
-        "name": "فورکا ۱۵ روزه قم",
-        "url": f"{FC_BASE}/100119208/Qom-Qom-Province-Iran/15-day-forecast",
-        "caption": "☀️ پیش‌بینی ۱۵ روزه فورکا (Foreca) - قم",
-        "file": "foreca_2_qom_15d.png",
-    },
-    {
         "name": "فورکا ۱۰ روزه کهک",
         "url": f"{FC_BASE}/100122026/Kahak-Qom-Province-Iran/10-day-forecast",
         "caption": "☀️ پیش‌بینی ۱۰ روزه فورکا (Foreca) - کهک",
         "file": "foreca_3_kahak_10d.png",
-    },
-    {
-        "name": "فورکا ۱۵ روزه کهک",
-        "url": f"{FC_BASE}/100122026/Kahak-Qom-Province-Iran/15-day-forecast",
-        "caption": "☀️ پیش‌بینی ۱۵ روزه فورکا (Foreca) - کهک",
-        "file": "foreca_4_kahak_15d.png",
     },
     {
         "name": "فورکا ۱۰ روزه سلفچگان",
@@ -188,34 +177,16 @@ FORECA_TARGETS = [
         "file": "foreca_5_salaf_10d.png",
     },
     {
-        "name": "فورکا ۱۵ روزه سلفچگان",
-        "url": f"{FC_BASE}/100117287/Salafcheg%C4%81n-Qom-Province-Iran/15-day-forecast",
-        "caption": "☀️ پیش‌بینی ۱۵ روزه فورکا (Foreca) - سلفچگان",
-        "file": "foreca_6_salaf_15d.png",
-    },
-    {
         "name": "فورکا ۱۰ روزه دستجرد",
         "url": f"{FC_BASE}/100137165/Dastjerd-Qom-Province-Iran/10-day-forecast",
         "caption": "☀️ پیش‌بینی ۱۰ روزه فورکا (Foreca) - دستجرد",
         "file": "foreca_7_dast_10d.png",
     },
     {
-        "name": "فورکا ۱۵ روزه دستجرد",
-        "url": f"{FC_BASE}/100137165/Dastjerd-Qom-Province-Iran/15-day-forecast",
-        "caption": "☀️ پیش‌بینی ۱۵ روزه فورکا (Foreca) - دستجرد",
-        "file": "foreca_8_dast_15d.png",
-    },
-    {
         "name": "فورکا ۱۰ روزه قاهان",
         "url": f"{FC_BASE}/100120681/Q%C4%81h%C4%81n-Qom-Province-Iran/10-day-forecast",
         "caption": "☀️ پیش‌بینی ۱۰ روزه فورکا (Foreca) - قاهان",
         "file": "foreca_9_qah_10d.png",
-    },
-    {
-        "name": "فورکا ۱۵ روزه قاهان",
-        "url": f"{FC_BASE}/100120681/Q%C4%81h%C4%81n-Qom-Province-Iran/15-day-forecast",
-        "caption": "☀️ پیش‌بینی ۱۵ روزه فورکا (Foreca) - قاهان",
-        "file": "foreca_10_qah_15d.png",
     },
 ]
 
@@ -249,6 +220,11 @@ WEATHER_FORECAST_TARGETS = [
         "file": "wf_4_dastjerd.png",
     },
 ]
+
+# No verified Weather-Forecast URL for Qahan in the original targets.
+if os.environ.get('QAHAN_WF_URL'):
+    WEATHER_FORECAST_TARGETS.append({'name': 'قاهان', 'url': os.environ['QAHAN_WF_URL'],
+                                     'file': 'wf_5_qahan.png'})
 
 ADS_PATTERNS = [
     "تبلیغ", "تبلیغات", "رزرو", "تعرفه", "پکیج", "تخفیف", "خرید",
@@ -366,7 +342,7 @@ def capture_and_send_custom_meteogram():
         print(f"[خطا در متئوگرام چندمدله]: {e}")
 
 
-def capture_ecmwf(page):
+def capture_ecmwf(page, captured):
     print("\n=== ۱. دریافت متئوگرام‌های ۱۰ روزه ECMWF ===")
     for item in ECMWF_TARGETS:
         print(f"در حال باز کردن: {item['name']}...")
@@ -389,7 +365,7 @@ def capture_ecmwf(page):
             else:
                 page.screenshot(path=item["file"])
 
-            send_media("sendPhoto", "photo", item["file"], item["caption"])
+            captured.add(item['file'])
         except Exception as e:
             print(f"خطا در {item['name']}: {e}")
         time.sleep(2)
@@ -504,42 +480,45 @@ def capture_tropical_tidbits(page):
         time.sleep(1.5)
 
 
-def capture_yr(page):
+def capture_yr(page, captured):
     print("\n=== ۳. جداول و نمودارهای Yr.no ===")
     for item in YR_TARGETS:
         print(f"عکسبرداری: {item['name']}...")
         try:
             page.goto(item["url"], timeout=60000, wait_until="networkidle")
             page.wait_for_timeout(5000)
-            page.screenshot(path=item["file"])
-            send_media("sendPhoto", "photo", item["file"], item["caption"])
+            kind = 'yr_table' if '/daily-table/' in item['url'] else 'yr_graph'
+            capture_panel(page, kind, item['file'])
+            captured.add(item['file'])
         except Exception as e:
             print(f"خطا در {item['name']}: {e}")
         time.sleep(1.5)
 
 
-def capture_foreca(page):
+def capture_foreca(page, captured):
     print("\n=== ۴. پیش‌بینی‌های فورکا (Foreca) ===")
     for item in FORECA_TARGETS:
         print(f"عکسبرداری: {item['name']}...")
         try:
             page.goto(item["url"], timeout=60000, wait_until="domcontentloaded")
             page.wait_for_timeout(6000)
-            page.screenshot(path=item["file"])
-            send_media("sendPhoto", "photo", item["file"], item["caption"])
+            capture_panel(page, 'fc10', item['file'])
+            captured.add(item['file'])
         except Exception as e:
             print(f"خطا در {item['name']}: {e}")
         time.sleep(1.5)
 
 
-def capture_weather_forecast(page):
+def capture_weather_forecast(page, captured):
     print("\n=== ۵. دریافت پیش‌بینی‌های افقی Weather-Forecast ===")
     page.set_viewport_size({"width": 1920, "height": 1080})
 
     for item in WEATHER_FORECAST_TARGETS:
         print(f"عکسبرداری جدول افقی: {item['name']}...")
         try:
-            page.goto(item["url"], timeout=60000, wait_until="domcontentloaded")
+            response = page.goto(item["url"], timeout=60000, wait_until="domcontentloaded")
+            if response and not response.ok:
+                raise ValueError(f'HTTP {response.status}')
             page.wait_for_timeout(5000)
 
             page.evaluate("""() => {
@@ -559,7 +538,7 @@ def capture_weather_forecast(page):
             else:
                 page.screenshot(path=item["file"])
 
-            send_media("sendPhoto", "photo", item["file"], item["caption"])
+            captured.add(item['file'])
         except Exception as e:
             print(f"خطا در Weather-Forecast {item['name']}: {e}")
         time.sleep(1.5)
@@ -1680,6 +1659,29 @@ def live_dynamic_forecast():
         print(f'[Seven-day poster] {type(exc).__name__}')
 
 
+def send_city_posters(captured):
+    for index, city in enumerate(('قم', 'کهک', 'سلفچگان', 'دستجرد', 'قاهان'), 1):
+        panels = {}
+        for group, key in ((ECMWF_TARGETS, 'ecmwf'), (WEATHER_FORECAST_TARGETS, 'wf'),
+                           (YR_TARGETS, 'yr'), (FORECA_TARGETS, 'fc10')):
+            for item in group:
+                if item['name'].split()[-1] != city or item['file'] not in captured:
+                    continue
+                kind = key
+                if key == 'yr':
+                    kind = 'yr_table' if '/daily-table/' in item['url'] else 'yr_graph'
+                panels[kind] = item['file']
+        try:
+            out = f'city_forecast_{index}.jpg'
+            missing = make_poster(city, panels, out)
+            caption = f'پیش‌بینی ترکیبی هوا | {city}'
+            if missing:
+                caption += '\nدر دسترس نبود: ' + '، '.join(missing)
+            send_media('sendPhoto', 'photo', out, caption)
+        except Exception as e:
+            print(f'خطا در پوستر {city}: {e}')
+
+
 def main():
     now_str = datetime.now(TEHRAN_TZ).strftime("%Y-%m-%d %H:%M")
     print(f"=== Run start: {now_str} ===")
@@ -1703,29 +1705,20 @@ def main():
         )
         page = context.new_page()
 
-        # ۱. متئوگرام‌های ۱۰ روزه ECMWF
-        capture_ecmwf(page)
-
-        # ۲. نقشه Tropical Tidbits
         capture_tropical_tidbits(page)
 
-        # ۳. جداول و نمودارهای Yr.no
-        capture_yr(page)
-
-        # ۴. پیش‌بینی‌های فورکا (Foreca)
-        capture_foreca(page)
-
-        # ۵. پیش‌بینی‌های افقی Weather-Forecast
-        capture_weather_forecast(page)
+        captured = set()  # Only files successfully captured during THIS run.
+        capture_ecmwf(page, captured)
+        capture_yr(page, captured)
+        capture_foreca(page, captured)
+        capture_weather_forecast(page, captured)
+        send_city_posters(captured)
 
         browser.close()
 
-    # ۶. بررسی کانال تلگرامی iran_met
-    check_iran_met(state)
-
-    # گزارش قدیمی forecast_text.txt عمداً بازنشر نمی‌شود؛
-    # هر سه گزارش از داده یکسان و تاریخ‌های واقعی همین اجرا تولید می‌شوند.
+    # پس از پوستر پنجم، اولین ارسال باید گزارش سینوپتیکی باشد.
     live_dynamic_forecast()
+    check_iran_met(state)
 
     # متئوگرام چندمدله قم: آخرین تصویر ارسالی
     capture_and_send_custom_meteogram()
