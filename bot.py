@@ -395,6 +395,7 @@ def clean_tropical_welcome(page):
 
 
 def capture_tropical_tidbits(page):
+    frames = []
     print("\n=== ۲. عکسبرداری Tropical Tidbits ===")
     tt_base = "https://www.tropicaltidbits.com/analysis/models/?model=gfs&region=me"
 
@@ -420,6 +421,7 @@ def capture_tropical_tidbits(page):
             else:
                 page.screenshot(path=file_name)
 
+            frames.append(file_name)
             send_media("sendPhoto", "photo", file_name, caption)
         except Exception as e:
             print(f"خطا در فریم بارش fh={fh}: {e}")
@@ -447,6 +449,7 @@ def capture_tropical_tidbits(page):
             else:
                 page.screenshot(path=file_name)
 
+            frames.append(file_name)
             send_media("sendPhoto", "photo", file_name, caption)
         except Exception as e:
             print(f"خطا در فریم UV850 fh={fh}: {e}")
@@ -474,10 +477,12 @@ def capture_tropical_tidbits(page):
             else:
                 page.screenshot(path=file_name)
 
+            frames.append(file_name)
             send_media("sendPhoto", "photo", file_name, caption)
         except Exception as e:
             print(f"خطا در فریم ۵۰۰ fh={fh}: {e}")
         time.sleep(1.5)
+    return frames
 
 
 def capture_yr(page, captured):
@@ -1543,8 +1548,6 @@ def live_reports(all_rows, now, warnings):
               'منبع: Open-Meteo / GFS seamless؛ پیش‌بینی مدل، نه مشاهده.\n'
               'زمان اجرای مدل در پاسخ API ارائه نشده؛ زمان دریافت جای آن نیست.\n'
               'امروز شامل کل روز تقویمی، از جمله ساعات گذشته است.\n')
-    syn = ['🌐 ۱. تحلیل سینوپتیکی–دینامیکی محدود به داده‌های نقطه‌ای', header,
-           'بدون نقشه منطقه‌ای، تشخیص قطعی ناوه، جبهه، واگرایی و فرارفت ممکن نیست.']
     forecast = ['📅 ۲. پیش‌بینی سه‌روزه شهرها', header]
     stability = ['📊 ۳. تحلیل شاخص‌های پایداری/ناپایداری', header,
                  'CAPE خروجی مدل؛ LI بسته سطحی و Showalter بسته ۸۵۰ با MetPy؛ K و TT محاسبه از ترازها. '
@@ -1552,23 +1555,10 @@ def live_reports(all_rows, now, warnings):
                  'بیشینه‌ها/کمینه‌های روز لزوماً هم‌زمان نیستند؛ امتیاز ترکیبی یا احتمال قطعی توفان تولید نمی‌شود.']
     labels = ['امروز', 'فردا', 'پس‌فردا']
     for name, rows in all_rows.items():
-        for target in (syn, forecast, stability):
+        for target in (forecast, stability):
             target.append('\n📍 ' + name)
         for i, row in enumerate(rows[:3]):
             title = f"{labels[i]} | {row['weekday']} {row['date']}"
-            previous = rows[i-1] if i else None
-            dp = (live_number(row['pressure']) - live_number(previous['pressure'])
-                  if previous and live_number(row['pressure']) is not None and live_number(previous['pressure']) is not None else None)
-            dz = row['z500'] - previous['z500'] if previous and row['z500'] is not None and previous['z500'] is not None else None
-            syn.append(f"{title}\nفشار میانگین سطح دریا {live_fmt(row['pressure'])} hPa؛ "
-                       f"ارتفاع میانگین ۵۰۰: {live_fmt(row['z500'],0)} m؛ دمای ۵۰۰: {live_fmt(row['t500'])} °C؛ "
-                       f"رطوبت نسبی ۷۰۰: {live_fmt(row['rh700'],0)}٪.\n"
-                       f"باد سطحی {row['sector']}؛ بیشینه برش برداری سطح تا ۵۰۰: {live_fmt(row['shear'])} m/s.")
-            if previous:
-                syn.append(f"تغییر نسبت به روز قبل: فشار {live_fmt(dp)} hPa؛ ارتفاع ۵۰۰ {live_fmt(dz)} m. "
-                           + ('افت ارتفاع با کاهش ارتفاع تراز میانی سازگار است؛ به‌تنهایی اثبات عبور ناوه نیست.' if dz is not None and dz < -20 else
-                              'افزایش ارتفاع تراز میانی دیده می‌شود؛ به‌تنهایی اثبات پایداری نیست.' if dz is not None and dz > 20 else
-                              'سیگنال قوی تغییر ارتفاع مشخص نیست یا داده کافی نیست.'))
             forecast.append(f"{title}: {row['cond']}\nدما {live_fmt(row['tmin'])} تا {live_fmt(row['tmax'])} °C؛ "
                             f"بارش {live_fmt(row['rain'])} mm؛ بیشینه احتمال بارش {live_fmt(row['prob'],0)}٪؛ "
                             f"باد {row['sector']} تا {live_fmt(row['wind_max'],0)} و تندباد {live_fmt(row['gust'],0)} km/h.")
@@ -1584,10 +1574,10 @@ def live_reports(all_rows, now, warnings):
         note += '\nمحدودیت دریافت: ' + '؛ '.join(warnings)
     if not all_rows:
         note += '\nهیچ داده تازه و معتبر دریافت نشد؛ متن قدیمی جایگزین نشده است.'
-    reports = ['\n'.join(parts) + note for parts in (syn, forecast, stability)]
+    reports = ['\n'.join(parts) + note for parts in (forecast, stability)]
     # Set paragraph direction only for the indices message; keep content unchanged.
-    reports[2] = '\n'.join('\u200f' + line if line.strip() else line
-                           for line in reports[2].split('\n'))
+    reports[1] = '\n'.join('\u200f' + line if line.strip() else line
+                           for line in reports[1].split('\n'))
     return reports
 
 
@@ -1619,7 +1609,15 @@ def live_stability_poster(all_rows, path='qom_stability_indices_poster.png'):
     return path
 
 
-def live_dynamic_forecast():
+def live_dynamic_forecast(frames):
+    try:
+        from provincial_gfs import bulletin
+        provincial = bulletin(frames)
+    except Exception as exc:
+        print('Provincial bulletin:', type(exc).__name__, str(exc)[:180])
+        provincial = '🌐 تحلیل استان قم | دادهٔ شبکه‌ای تازه و کامل برای سه روز آینده در دسترس نیست؛ تحلیل قدیمی بازنشر نمی‌شود.'
+    Path('synoptic_dynamic.txt').write_text(provincial, encoding='utf-8')
+    send_long_text(provincial)
     now = datetime.now(TEHRAN_TZ)
     all_rows, warnings = {}, []
     for city in CITIES:
@@ -1634,7 +1632,7 @@ def live_dynamic_forecast():
             print(f"[Live forecast] {city['name']}: {type(exc).__name__}")
             warnings.append(city['name'] + ': دریافت داده معتبر ناموفق بود')
     reports = live_reports(all_rows, now, warnings)
-    for filename, text in zip(('synoptic_dynamic.txt', 'forecast_3day.txt', 'stability_3day.txt'), reports):
+    for filename, text in zip(('forecast_3day.txt', 'stability_3day.txt'), reports):
         Path(filename).write_text(text, encoding='utf-8')
         send_long_text(text)
     if not all_rows:
@@ -1705,7 +1703,7 @@ def main():
         )
         page = context.new_page()
 
-        capture_tropical_tidbits(page)
+        frames = capture_tropical_tidbits(page)
 
         captured = set()  # Only files successfully captured during THIS run.
         capture_ecmwf(page, captured)
@@ -1717,7 +1715,7 @@ def main():
         browser.close()
 
     # پس از پوستر پنجم، اولین ارسال باید گزارش سینوپتیکی باشد.
-    live_dynamic_forecast()
+    live_dynamic_forecast(frames)
     check_iran_met(state)
 
     # متئوگرام چندمدله قم: آخرین تصویر ارسالی

@@ -6,4 +6,6 @@
    python-bidi
    matplotlib
    numpy
+   rasterio
+   scipy
    metpy
