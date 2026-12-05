@@ -1707,10 +1707,16 @@ def main():
     live_dynamic_forecast(frames)
     check_iran_met(state)
 
-    # متئوگرام چندمدله قم: آخرین تصویر ارسالی
+    # متئوگرام چندمدله پیش از دو تصویر پایانی قم ارسال می‌شود.
     capture_and_send_custom_meteogram()
 
     save_state(state)
+    try:
+        from point_forecast.delivery import send_final_photos
+        send_final_photos(send_media)
+    except Exception as exc:
+        print(f'خطا در مرحلهٔ تصاویر پنج‌روزهٔ قم: {exc}')
+        raise
     print("\n=== پایان موفقیت‌آمیز چرخه پایش و ارسال تحلیل ===")
 
 
